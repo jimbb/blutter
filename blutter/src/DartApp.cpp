@@ -586,6 +586,9 @@ void DartApp::finalizeFunctionsInfo()
 		const auto sigPtr = func.signature();
 		if (!sigPtr.IsHeapObject())
 			continue;
+		// tagged null (raw 1) passes IsHeapObject() on uncompressed builds; Handle() would deref [0]
+		if ((intptr_t)sigPtr <= dart::kHeapObjectTag)
+			continue;
 		const auto& sig = dart::FunctionType::Handle(sigPtr);
 		if (!sig.IsNull()) {
 			dartFn->Signature().returnType = TypeDb()->FindOrAdd(sig.result_type());
