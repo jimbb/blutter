@@ -294,7 +294,9 @@ public:
 	static const char* RegisterNames[];
 
 	inline const char* Name() const {
-		ASSERT(reg != kNoRegister);
+		// recovered code can carry kNoRegister/out-of-range values; ASSERT is compiled out in release
+		if (reg < 0 || reg >= kNumberOfRegisters)
+			return "r?";
 		return RegisterNames[reg];
 	}
 
