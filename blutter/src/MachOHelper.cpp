@@ -219,6 +219,8 @@ LibAppInfo MachOHelper::MapLibApp(const char* path)
 	const symtab_command* symtab = nullptr;
 	uint64_t vm_start = UINT64_MAX;
 	uint64_t vm_end = 0;
+	uint64_t text_vm_start = UINT64_MAX;
+	uint64_t text_vm_end = 0;
 
 	uint64_t cmd_offset = slice + sizeof(mach_header_64);
 	for (uint32_t i = 0; i < header->ncmds; i++) {
@@ -235,6 +237,12 @@ LibAppInfo MachOHelper::MapLibApp(const char* path)
 				segments.push_back(Segment{ seg->vmaddr, seg->vmsize, seg->fileoff, seg->filesize });
 				vm_start = std::min(vm_start, seg->vmaddr);
 				vm_end = std::max(vm_end, seg->vmaddr + seg->vmsize);
+				if (seg->initprot & 4) { // VM_PROT_EXECUTE: scanned for code with no Function object left
+					// __TEXT also holds the header and load commands: start after them (and never at 0, which means "no range")
+					const uint64_t code_start = seg->fileoff == 0 ? seg->vmaddr + ((sizeof(mach_header_64) + header->sizeofcmds + 3) & ~3ull) : seg->vmaddr;
+					text_vm_start = std::min(text_vm_start, code_start);
+					text_vm_end = std::max(text_vm_end, seg->vmaddr + seg->filesize);
+				}
 			}
 		}
 		else if (cmd->cmd == LC_SYMTAB) {
@@ -312,5 +320,9 @@ LibAppInfo MachOHelper::MapLibApp(const char* path)
 		.vm_snapshot_instructions = vm_snapshot_instructions,
 		.isolate_snapshot_data = isolate_snapshot_data,
 		.isolate_snapshot_instructions = isolate_snapshot_instructions,
+		// offsets into the laid-out image, like the ELF path
+		.file_size = (size_t)image_size,
+		.text_start = text_vm_end > text_vm_start ? (size_t)(text_vm_start - vm_start) : 0,
+		.text_end = text_vm_end > text_vm_start ? (size_t)(text_vm_end - vm_start) : 0,
 	};
 }
